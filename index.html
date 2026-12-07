@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Document</title>
+    <link rel="icon" href="data:,">
+    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/projapayuri/aframe-vr-kit@v0.3.0/vr-kit.js"></script>
+    <style>
+        #hud {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            z-index: 999;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        select {
+            font-size: 18px;
+            padding: 4px 8px;
+            width: 200px;
+        }
+
+        #viewToggle {
+            font-size: 16px;
+            padding: 5px 10px;
+            cursor: pointer;
+        }
+
+        footer {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            z-index: 999;
+            color: #ffffff;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+
+        footer a {
+            color: #ffffff;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="hud">
+        <select name="" id="avatarChoice">
+            <option value="robot.glb">ロボット</option>
+            <option value="wolf.glb">狼</option>
+        </select>
+        <button id="viewToggle" type="button">視点: 三人称</button>
+    </div>
+
+    <footer>
+        <a href="https://poly.pizza/m/7rUkCX-AIR2/" target="_blank" rel="noopener noreferrer">使用素材</a>
+        <span>: Gas Station by Alex Safayan [CC-BY] via Poly Pizza</span>
+    </footer>
+
+    <script>
+        // 宝箱の開閉を1回再生・終端固定・逆再生（閉まる）で制御するコンポーネント
+        AFRAME.registerComponent("chest-controller", {
+            init: function () {
+                this.mixer = null;
+                this.action = null;
+                this.duration = 0;
+                this.mode = "idle"; // "idle" | "opening" | "open" | "closing"
+
+                this.el.addEventListener("model-loaded", (e) => {
+                    const model = e.detail.model;
+                    const clips = model && model.animations ? model.animations : [];
+                    if (!clips.length) return;
+
+                    const clip =
+                        clips.find((c) => c.name === "Chest_Open") ||
+                        clips[0];
+
+                    this.mixer = new THREE.AnimationMixer(model);
+                    this.action = this.mixer.clipAction(clip);
+                    this.action.setLoop(THREE.LoopOnce, 1);
+                    this.action.clampWhenFinished = true;
+                    this.action.enabled = true;
+                    this.action.play();
+                    this.action.paused = true;
+                    this.action.time = 0;
+                    this.duration = clip.duration;
+                    this.mixer.update(0);
+                });
+            },
+
+            openChest: function () {
+                if (!this.action) return;
+                this.mode = "opening";
+                this.action.paused = false;
+                this.action.timeScale = 1;
+                if (this.action.time >= this.duration || this.action.time <= 0) {
+                    this.action.reset();
+                    this.action.setLoop(THREE.LoopOnce, 1);
+                    this.action.clampWhenFinished = true;
+                    this.action.time = 0;
+                    this.action.play();
+                }
+            },
+
+            closeChest: function () {
+                if (!this.action) return;
+                this.mode = "closing";
+                this.action.paused = false;
+                this.action.timeScale = -1;
+                if (this.action.time <= 0) {
+                    this.action.time = this.duration;
+                }
+                this.action.play();
+            },
+
+            tick: function (time, delta) {
+                if (!this.mixer || !this.action) return;
+                const dt = delta / 1000;
+                this.mixer.update(dt);
+
+                if (this.mode === "opening" && this.action.time >= this.duration - 0.001) {
+                    this.action.time = this.duration;
+                    this.action.paused = true;
+                    this.mode = "open";
+                } else if (this.mode === "closing" && this.action.time <= 0.001) {
+                    this.action.time = 0;
+                    this.action.paused = true;
+                    this.mode = "idle";
+                }
+            }
+        });
+    </script>
+
+    <a-scene>
+        <a-sky color="lightblue"></a-sky>
+        <a-entity
+            id="map"
+            gltf-model="Gas Station.glb"
+            position="0 0 0"
+            scale="5 5 5"
+            walkable
+        >
+        </a-entity>
+
+        <a-entity
+            id="avatar"
+            gltf-model="robot.glb"
+            position="-20 0 20"
+            scale="0.2 0.2 0.2"
+            avatar="
+                view:third;
+                avatarDirection:180;
+                walk: Robot_Walking;
+                idle: Robot_Wave;
+                cameraFollow:false;
+                moveSpeed: 1;
+            "
+        >
+        </a-entity>
+
+        <a-entity
+            id="horse"
+            gltf-model="horse.glb"
+            position="-14 0 -6"
+            rotation="-0 180 0"
+            scale="0.5 0.5 0.5"
+            ground="#map"
+            solid
+            avatar-motion="idle: Idle"
+        >
+        </a-entity>
+
+        <a-entity
+            id="circle"
+            gltf-model="circle.glb"
+            position="6.1 0.2 -12"
+            scale="2 2 2"
+            ground="#map"
+            avatar-motion="idle: MagicCircle_Loop"
+        >
+        </a-entity>
+
+        <a-entity
+            id="returnCircle"
+            gltf-model="circle.glb"
+            position="0 9.2 0"
+            scale="2 2 2"
+            avatar-motion="idle: MagicCircle_Loop"
+        >
+        </a-entity>
+
+        <a-entity
+            id="chest"
+            gltf-model="chest.glb"
+            position="-19 9 0"
+            rotation="0 90 0"
+            scale="0.6 0.6 0.6"
+            solid
+            chest-controller
+        >
+        </a-entity>
+    </a-scene>
+
+    <script>
+        const avatar = document.getElementById("avatar");
+        const horse = document.getElementById("horse");
+        const chest = document.getElementById("chest");
+        const avatarChoice = document.getElementById("avatarChoice");
+        const viewToggle = document.getElementById("viewToggle");
+        const circle = document.getElementById("circle");
+        const returnCircle = document.getElementById("returnCircle");
+
+        let isFirstPerson = false;
+
+        function toggleView() {
+            if (!avatar) return;
+            isFirstPerson = !isFirstPerson;
+            avatar.setAttribute("avatar", "view", isFirstPerson ? "first" : "third");
+            viewToggle.textContent = isFirstPerson ? "視点: 一人称" : "視点: 三人称";
+        }
+        viewToggle.addEventListener("click", toggleView);
+
+        const warpSound = new Audio("warp_Sound.mp3");
+        let warpCooldown = false;
+
+        function warpTo(posString) {
+            if (!avatar || !avatar.components || !avatar.components.avatar) return;
+            const player = avatar.components.avatar.controls && avatar.components.avatar.controls.player;
+            if (!player) return;
+
+            player.setAttribute("position", posString);
+            warpSound.currentTime = 0;
+            warpSound.play().catch(() => {});
+            warpCooldown = true;
+            setTimeout(() => {
+                warpCooldown = false;
+            }, 1200);
+        }
+
+        function checkWarp() {
+            if (warpCooldown || typeof isNear !== "function") return;
+
+            if (circle && isNear(avatar, circle, 0.5)) {
+                warpTo("0 9 0");
+                return;
+            }
+
+            if (returnCircle && isNear(avatar, returnCircle, 0.5)) {
+                warpTo("-20 0 20");
+            }
+        }
+        setInterval(checkWarp, 100);
+
+        const horseSound = new Audio("horseSound.mp3");
+        let wasNear = false;
+
+        function checkHorse() {
+            if (!avatar || !horse || typeof isNear !== "function") return;
+
+            const near = isNear(avatar, horse, 1.2);
+
+            if (near && !wasNear) {
+                horse.setAttribute("avatar-motion", "idle", "Gallop_Jump");
+                horseSound.currentTime = 0;
+                horseSound.play().catch(() => {});
+            } else if (!near && wasNear) {
+                horse.setAttribute("avatar-motion", "idle", "Idle");
+            }
+
+            wasNear = near;
+        }
+
+        setInterval(checkHorse, 100);
+
+        const chestSound = new Audio("chestSound.mp3");
+        let wasNearChest = false;
+
+        function checkChest() {
+            if (!avatar || !chest || typeof isNear !== "function") return;
+
+            const near = isNear(avatar, chest, 1.2);
+            const controller = chest.components && chest.components["chest-controller"];
+
+            if (near && !wasNearChest) {
+                if (controller) controller.openChest();
+                chestSound.currentTime = 0;
+                chestSound.play().catch(() => {});
+            } else if (!near && wasNearChest) {
+                if (controller) controller.closeChest();
+            }
+
+            wasNearChest = near;
+        }
+
+        setInterval(checkChest, 100);
+
+        function changeAvatar() {
+            if (avatarChoice.value === "wolf.glb") {
+                avatar.setAttribute("gltf-model", avatarChoice.value);
+                avatar.setAttribute("scale", "0.5 0.5 0.5");
+                avatar.setAttribute(
+                    "avatar-motion", {
+                    walk: "Gallop",
+                    idle: "Idle"
+                });
+            }
+
+            if (avatarChoice.value === "robot.glb") {
+                avatar.setAttribute("gltf-model", avatarChoice.value);
+                avatar.setAttribute("scale", "0.3 0.3 0.3");
+                avatar.setAttribute(
+                    "avatar-motion", {
+                    walk: "Robot_Walking",
+                    idle: "Robot_Wave"
+                });
+            }
+        }
+        avatarChoice.addEventListener("change", changeAvatar);
+    </script>
+</body>
+
+</html>
